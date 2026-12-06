@@ -2,18 +2,15 @@
 
 The website at pmnd.re.
 
-It is plain static files, served as they are. There is no build step.
+Plain static files, served as they are. No build step.
 
 | File | What it is |
 |---|---|
-| `index.html` | The page: the name, the P, Poimandre, or The Vision, the works (pine, pinecone), and XVIII, the vision: the P in a light the pointer carries, which the right melody opens |
-| `style.css` | Its look: the greys of the moodboard, one grid of twelve columns |
-| `main.js` | What moves: the vowels of POIMANDRE, the P coming apart on scroll, the veiled text seen through the lens and the scan line |
-| `sound.js` | The seventeen strips as notes of D Phrygian dominant: a square and a saw through a closing filter, an echo, a room, and now and then a glitch; the light of the vision. Sound starts on the first click, tap or key |
-| `fonts/` | Archivo and JetBrains Mono (SIL Open Font License, beside each) |
+| `index.html` | The page: the multi-faceted P in the center, corner links and dates, and the WebGL light canvas |
+| `style.css` | Off-white gallery surface, stationary four-facet P, monospace corner typography |
+| `main.js` | Physical 2.5D WebGL area-light and soft-shadow simulation (with Canvas 2D fallback) |
+| `fonts/` | JetBrains Mono and Archivo (SIL Open Font License, beside each) |
 | `favicon.svg` | The P |
-
-With reduced motion asked for, or without JavaScript, the page stands still and the text is plain.
 
 To look at it locally:
 
@@ -21,4 +18,4 @@ To look at it locally:
 python3 -m http.server 5310 --bind 127.0.0.1
 ```
 
-The page names its stylesheet and scripts with a version (`?v=9` in `index.html`, and on the import of `sound.js` in `main.js`): pmnd.re lets browsers keep them for four hours, so raise it with every change to them.
+The page names its stylesheet and script with a version (`?v=11` in `index.html`): pmnd.re lets browsers keep them for four hours, so raise it with every change to them.

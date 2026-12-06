@@ -1,661 +1,353 @@
-// What moves on the page. Nothing here is needed to read it: without this file (or with reduced
-// motion asked for) the name reads PMNDRE, the P stands whole and the text is plain.
+// PMNDRE — physical 2.5D WebGL area-light & soft-shadow simulation around the multi-faceted P.
 
-import { wake, tone, awake, isMuted, setMuted, light as dawn, silence, crash, NAMES } from "./sound.js?v=10";
-
+const canvas = document.getElementById("light");
+const mark = document.getElementById("mark");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const ease = (t) => 1 - (1 - t) ** 3;
-const smooth = (t) => t * t * (3 - 2 * t);
 
-const hero = $("#hero");
-const vision = $("#vision");
+const VERT = `
+attribute vec2 a_pos;
+void main() {
+	gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
 
-// ---------------------------------------------------------------- the name
-// POIMANDRE, which loses its vowels and is PMNDRE. It is fitted so that PMNDRE spans the panel;
-// POIMANDRE runs past its edge.
+const FRAG = `
+precision highp float;
 
-const giant = $("[data-name]");
-const name = $(".name", giant);
-const vowels = $$(".x", giant);
-let vowelWidths = vowels.map(() => 0);
-let collapse = reduce ? 1 : 0;
-let collapseTo = collapse;
-let holding = false;
+uniform vec2 u_res;
+uniform float u_dpr;
+uniform vec4 u_pRect;    // (left, top, size, 0) in CSS px
+uniform vec2 u_light;    // light position in CSS px
+uniform float u_intensity;
 
-function fitName() {
-	giant.style.setProperty("--fs", "100px");
-	for (const v of vowels) v.style.width = "auto";
-	const at100 = vowels.map((v) => v.getBoundingClientRect().width);
-	for (const v of vowels) v.style.width = "0px";
-	const w = name.getBoundingClientRect().width;
-	const fs = (100 * hero.clientWidth * 1.03) / w;
-	giant.style.setProperty("--fs", `${fs}px`);
-	vowelWidths = at100.map((x) => (x * fs) / 100);
-	// The place that is hovered keeps its size whatever the vowels do: a box that changed with them
-	// would leave the pointer at its edge, and the name would open and shut over and over.
-	giant.style.height = "";
-	giant.style.height = `${giant.offsetHeight}px`;
-	drawName();
+// Interleaved gradient noise for banding-free dithering & sub-bin jitter.
+float ign(vec2 p) {
+	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
-function drawName() {
-	const e = smooth(clamp(collapse));
-	vowels.forEach((v, i) => {
-		v.style.width = `${vowelWidths[i] * (1 - e)}px`;
-		v.style.opacity = String(1 - e);
+// 2D signed distance to an axis-aligned box [bmin, bmax].
+float sdBox(vec2 p, vec2 bmin, vec2 bmax) {
+	vec2 c = 0.5 * (bmin + bmax);
+	vec2 h = 0.5 * (bmax - bmin);
+	vec2 d = abs(p - c) - h;
+	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// Ray-AABB slab intersection: returns (tEnter, tExit).
+vec2 hitBox(vec2 ro, vec2 invRd, vec2 bmin, vec2 bmax) {
+	vec2 t0 = (bmin - ro) * invRd;
+	vec2 t1 = (bmax - ro) * invRd;
+	vec2 tmin = min(t0, t1);
+	vec2 tmax = max(t0, t1);
+	return vec2(max(tmin.x, tmin.y), min(tmax.x, tmax.y));
+}
+
+bool hits(vec2 h, float tTop) {
+	return h.x < h.y && h.y > 0.0005 && h.x < tTop;
+}
+
+// Visibility of a single 2.5D ray from floor point ro to light sample (ro + rd, z = z_L).
+// Every piece of the P is treated as a solid opaque block of uniform height.
+float traceRay(vec2 ro, vec2 invRd) {
+	const float T_H = 0.86;
+	// Early out against P's outer bounding box.
+	if (!hits(hitBox(ro, invRd, vec2(-0.002), vec2(1.002)), T_H)) return 1.0;
+
+	// Piece d: top-right L block (two rectangles)
+	if (hits(hitBox(ro, invRd, vec2(0.35, 0.00), vec2(1.00, 0.30)), T_H)) return 0.0;
+	if (hits(hitBox(ro, invRd, vec2(0.70, 0.30), vec2(1.00, 0.65)), T_H)) return 0.0;
+
+	// Piece c: left block
+	if (hits(hitBox(ro, invRd, vec2(0.00, 0.35), vec2(0.30, 0.65)), T_H)) return 0.0;
+
+	// Piece b: center block
+	if (hits(hitBox(ro, invRd, vec2(0.35, 0.35), vec2(0.65, 0.65)), T_H)) return 0.0;
+
+	// Piece a: bottom block
+	if (hits(hitBox(ro, invRd, vec2(0.35, 0.70), vec2(0.65, 1.00)), T_H)) return 0.0;
+
+	return 1.0;
+}
+
+void main() {
+	// Fragment coordinate in CSS pixels (origin top-left).
+	vec2 fragCss = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) / u_dpr;
+	vec2 pOrigin = u_pRect.xy;
+	float pSize = max(u_pRect.z, 1.0);
+
+	// Normalized P-space coordinates.
+	vec2 ro = (fragCss - pOrigin) / pSize;
+	vec2 L = (u_light - pOrigin) / pSize;
+
+	vec2 toL = L - ro;
+	float distP = length(toL);
+	vec2 dir = distP > 1e-4 ? toL / distP : vec2(1.0, 0.0);
+	vec2 perp = vec2(-dir.y, dir.x);
+
+	// Area-light integration across a physical circular disk light of radius R_LIGHT.
+	const int SAMPLES = 40;
+	const float R_LIGHT = 0.115;
+	float jitter = (ign(gl_FragCoord.xy) - 0.5) * 0.75;
+
+	float visSum = 0.0;
+	float wSum = 0.0;
+
+	for (int i = 0; i < SAMPLES; i++) {
+		float fi = (float(i) + 0.5 + jitter) / float(SAMPLES);
+		float u = clamp(fi * 2.0 - 1.0, -0.999, 0.999);
+		// Exact 1D chord weight of a uniform 2D circular emitter.
+		float w = sqrt(max(0.0, 1.0 - u * u));
+		vec2 sampleL = L + perp * (u * R_LIGHT);
+		vec2 rd = sampleL - ro;
+		vec2 safeRd = vec2(
+			abs(rd.x) < 1e-6 ? (rd.x < 0.0 ? -1e-6 : 1e-6) : rd.x,
+			abs(rd.y) < 1e-6 ? (rd.y < 0.0 ? -1e-6 : 1e-6) : rd.y
+		);
+		float tr = traceRay(ro, 1.0 / safeRd);
+		visSum += tr * w;
+		wSum += w;
+	}
+
+	float vis = visSum / max(wSum, 1e-4);
+
+	// Distance from P center (for subtle ambient room bounce in far shadows).
+	float distFromP = length(ro - vec2(0.5));
+	float farBounce = smoothstep(0.55, 3.6, distFromP);
+
+	// Physical 2.5D irradiance falloff from hovering area light.
+	float zH = pSize * 1.15;
+	vec2 dCss = fragCss - u_light;
+	float d2 = dot(dCss, dCss);
+	float att = (zH * zH) / (d2 + zH * zH);
+	float irradiance = pow(att, 0.52);
+
+	// Subtle radiant bloom around the light source itself.
+	float halo = exp(-sqrt(d2) / (pSize * 1.35)) * 0.065;
+	float core = exp(-sqrt(d2) / (pSize * 0.28)) * 0.045;
+
+	// Micro contact ambient occlusion where every block meets the paper.
+	float sdD = min(
+		sdBox(ro, vec2(0.35, 0.00), vec2(1.00, 0.30)),
+		sdBox(ro, vec2(0.70, 0.30), vec2(1.00, 0.65))
+	);
+	float sdC = sdBox(ro, vec2(0.00, 0.35), vec2(0.30, 0.65));
+	float sdB = sdBox(ro, vec2(0.35, 0.35), vec2(0.65, 0.65));
+	float sdA = sdBox(ro, vec2(0.35, 0.70), vec2(0.65, 1.00));
+	float sdAll = min(min(sdD, sdC), min(sdB, sdA)) * pSize;
+	float contactAO = mix(0.945, 1.0, smoothstep(0.0, 12.0, max(sdAll, 0.0)));
+
+	// Compose museum-grade off-white daylight & soft architectural shadows.
+	vec3 paperBase   = vec3(0.953, 0.953, 0.945); // #f3f3f1 off-white
+	vec3 shadowNear  = vec3(0.812, 0.814, 0.812); // crisp neutral-cool stone umbra
+	vec3 shadowFar   = vec3(0.888, 0.889, 0.885); // ambient-filled distant shadow
+	vec3 shadowCol   = mix(shadowNear, shadowFar, farBounce);
+
+	// Direct light slightly warms & lifts the lit surface; shadow deepens near light where contrast peaks.
+	float shadowStrength = mix(0.68, 1.0, smoothstep(0.04, 0.65, irradiance));
+	float effectiveVis = mix(1.0, vis, shadowStrength * u_intensity);
+
+	vec3 litSurface = paperBase + vec3(0.038, 0.037, 0.033) * irradiance * u_intensity;
+	vec3 col = mix(shadowCol, litSurface, effectiveVis);
+
+	// Apply airy volumetric halo & subtle light shaft boost in directly lit regions.
+	float shaftBoost = vis * (halo + core) * u_intensity;
+	col += vec3(1.0, 0.998, 0.990) * shaftBoost;
+	col += vec3(0.99, 0.99, 0.985) * (halo * 0.35 * u_intensity);
+
+	// Contact occlusion grounds the P on the paper.
+	col *= mix(1.0, contactAO, u_intensity);
+
+	// Subtle 1-LSB IGN dithering prevents 8-bit banding across soft off-white gradients.
+	col += (ign(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;
+
+	gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+// ---------------------------------------------------------------- WebGL setup
+
+function compile(gl, type, src) {
+	const s = gl.createShader(type);
+	gl.shaderSource(s, src);
+	gl.compileShader(s);
+	if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+		console.error(gl.getShaderInfoLog(s));
+		gl.deleteShader(s);
+		return null;
+	}
+	return s;
+}
+
+function initWebGL() {
+	const gl = canvas.getContext("webgl", {
+		alpha: false,
+		antialias: false,
+		depth: false,
+		stencil: false,
+		powerPreference: "high-performance",
 	});
-}
+	if (!gl) return null;
 
-if (!reduce) {
-	let leaving = 0;
-	const open = () => (clearTimeout(leaving), (holding = true), (collapseTo = 0));
-	const shut = () => {
-		clearTimeout(leaving);
-		leaving = setTimeout(() => ((holding = false), (collapseTo = 1)), 180);
+	const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+	const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
+	if (!vs || !fs) return null;
+
+	const prog = gl.createProgram();
+	gl.attachShader(prog, vs);
+	gl.attachShader(prog, fs);
+	gl.linkProgram(prog);
+	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+		console.error(gl.getProgramInfoLog(prog));
+		return null;
+	}
+
+	const buf = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+	const loc = gl.getAttribLocation(prog, "a_pos");
+	gl.enableVertexAttribArray(loc);
+	gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+	gl.useProgram(prog);
+
+	return {
+		gl,
+		uRes: gl.getUniformLocation(prog, "u_res"),
+		uDpr: gl.getUniformLocation(prog, "u_dpr"),
+		uPRect: gl.getUniformLocation(prog, "u_pRect"),
+		uLight: gl.getUniformLocation(prog, "u_light"),
+		uIntensity: gl.getUniformLocation(prog, "u_intensity"),
 	};
-	giant.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && open());
-	giant.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && shut());
-	giant.addEventListener("pointerup", (e) => e.pointerType !== "mouse" && (collapseTo > 0.5 ? open() : ((holding = false), (collapseTo = 1))));
-	// Now and then the vowels come back for a moment, as if it was remembered.
-	setInterval(() => {
-		if (holding || document.hidden) return;
-		collapseTo = 0;
-		setTimeout(() => !holding && (collapseTo = 1), 1500);
-	}, 11000);
 }
 
-// ---------------------------------------------------------------- the P
-// Four pieces that come apart as the page scrolls, leaving their outline, and lean toward the pointer.
+// ---------------------------------------------------------------- Canvas 2D fallback (if WebGL unavailable)
 
-const mark = $(".mark");
-const rings = $(".rings");
-const ghost = $(".ghost");
-const PIECES = [
-	{ el: $(".piece.d"), dx: 0.16, dy: -0.14, rot: 3, depth: 0.8 },
-	{ el: $(".piece.b"), dx: 0.03, dy: 0.12, rot: -9, depth: 1.6 },
-	{ el: $(".piece.c"), dx: -0.24, dy: 0.05, rot: -14, depth: 2.2 },
-	{ el: $(".piece.a"), dx: 0.07, dy: 0.3, rot: 11, depth: 1.2 },
+const P_BLOCKS = [
+	[0.35, 0.0, 0.65, 0.3],
+	[0.7, 0.3, 0.3, 0.35],
+	[0.0, 0.35, 0.3, 0.3],
+	[0.35, 0.35, 0.3, 0.3],
+	[0.35, 0.7, 0.3, 0.3],
 ];
-const fill = $(".hatch .fill");
 
-// ---------------------------------------------------------------- the vision
-// Every word of the text is veiled by signs. It is seen near the eye (the pointer's lens) and on
-// the line the page scrolls through, and veils itself again a moment later. A few phrases, once
-// passed, stay seen.
-
-// The characters a terminal has: all in JetBrains Mono, so nothing falls back to another font.
-const GLYPHS = [..."!<>-_\\/[]{}=+*^?#$%&@~|:;01234567890xABCDEF"];
-const veil = $("[data-veil]");
-const lens = $(".lens");
-const lensLabel = $(".lens span");
-const scan = $(".scan");
-const scanPct = $(".scan .pct");
-const big = $(".big span");
-const words = [];
-
-function wrap(node, key) {
-	for (const child of [...node.childNodes]) {
-		if (child.nodeType === Node.ELEMENT_NODE) {
-			wrap(child, key || child.tagName === "EM");
-			continue;
-		}
-		if (child.nodeType !== Node.TEXT_NODE) continue;
-		const frag = document.createDocumentFragment();
-		for (const part of child.textContent.split(/(\s+)/)) {
-			if (!part) continue;
-			if (/^\s+$/.test(part)) {
-				frag.append(part);
-				continue;
-			}
-			const el = document.createElement("span");
-			el.className = key ? "w v k" : "w v";
-			el.textContent = part;
-			const s = document.createElement("s");
-			s.setAttribute("aria-hidden", "true");
-			const u = document.createElement("u");
-			const q = document.createElement("q");
-			s.append(u, q);
-			el.append(s);
-			frag.append(el);
-			const letters = [...part];
-			words.push({ el, u, q, letters, a: 0, floor: 0, seen: -1e9, key, shown: -1, x: 0, y: 0 });
-		}
-		child.replaceWith(frag);
-	}
-}
-
-const signs = (n) => Array.from({ length: n }, () => GLYPHS[(Math.random() * GLYPHS.length) | 0]).join("");
-
-function measureWords() {
-	for (const w of words) {
-		const r = w.el.getBoundingClientRect();
-		w.x = r.left + r.width / 2 + scrollX;
-		w.y = r.top + r.height / 2 + scrollY;
-	}
-}
-
-function fitBig() {
-	big.style.setProperty("--vs", "100px");
-	const h = big.getBoundingClientRect().height;
-	big.style.setProperty("--vs", `${(100 * vision.clientHeight * 0.97) / h}px`);
-}
-
-if (!reduce) {
-	wrap(veil, false);
-	for (const w of words) w.q.textContent = signs(w.letters.length);
-}
-
-const frags = $(".frags");
-$$("li", frags).forEach((li, i) => li.style.setProperty("--i", String(i)));
-new IntersectionObserver((seen) => seen.forEach((e) => e.isIntersecting && frags.classList.add("lit")), { threshold: 0.35 }).observe(frags);
-
-// ---------------------------------------------------------------- the fragments sound
-// Each strip is a note, played by a press. Browsers allow sound only after a click, tap or key.
-
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII"];
-// VIII IX X IX VIII VII VIII: up and back down, and a step below home. The ticker at the end says it.
-const SECRET = [7, 8, 9, 8, 7, 6, 7];
-const soundLabel = $("[data-sound]");
-const played = [];
-let lastTile = -1;
-
-function label() {
-	if (isMuted()) soundLabel.textContent = "♪ Sound off · click for on";
-	else if (!played.length) soundLabel.textContent = "♪ Press the fragments, or hold and pass over them";
-	else soundLabel.textContent = `♪ ${played.slice(-7).map((i) => ROMAN[i]).join(" · ")}`;
-}
-
-const tilesOf = () => $$("li", frags);
-function number() {
-	tilesOf().forEach((li, i) => {
-		li.dataset.i = String(i);
-		li.dataset.note = NAMES[i];
-		li.style.setProperty("--i", String(i));
-	});
-}
-number();
-
-function strike(i) {
-	const li = tilesOf()[i];
-	if (!li) return;
-	tone(i);
-	// What sounds tears the names of the works, the higher the note the harder.
-	for (const w of works) w.burst?.(rand(160, 380), 0.45 + (i / 17) * 0.55);
-	li.classList.remove("hit", "jit");
-	void li.offsetWidth;
-	li.classList.add("hit");
-	if (Math.random() < 0.25) li.classList.add("jit");
-	if (i < 17 && played.at(-1) !== i) {
-		played.push(i);
-		if (played.length > 24) played.shift();
-		if (SECRET.every((n, k) => played.at(k - SECRET.length) === n)) unlock();
-	}
-	label();
-}
-
-// A press plays a strip; held down, the button or the finger plays every strip it passes, as a
-// hand on a keyboard would. A pointer that only hovers plays nothing.
-const tileAt = (x, y) => document.elementFromPoint(x, y)?.closest(".frags li");
-let pressed = false;
-frags.addEventListener("pointerdown", (e) => {
-	const li = e.target.closest("li");
-	if (!li) return;
-	const i = +li.dataset.i;
-	if (i === 17) return ascend();
-	pressed = true;
-	lastTile = i;
-	wake().then(() => strike(i));
-});
-addEventListener("pointermove", (e) => {
-	if (!pressed || !e.buttons) return;
-	const li = tileAt(e.clientX, e.clientY);
-	if (!li || +li.dataset.i === lastTile || li.classList.contains("xviii")) return;
-	lastTile = +li.dataset.i;
-	strike(lastTile);
-});
-for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => ((pressed = false), (lastTile = -1)));
-
-// The label turns the sound off and on. What it does depends on how the sound was before this
-// press, not after the page-wide wake below has already started it.
-let wasOn = false;
-soundLabel.addEventListener("pointerdown", () => (wasOn = awake()));
-soundLabel.addEventListener("click", () => {
-	if (wasOn) {
-		setMuted(true);
-		drone(false);
-	} else {
-		setMuted(false);
-		wake().then(() => (label(), ascending && dawn(true)));
-	}
-	wasOn = awake();
-	label();
-});
-// Any first click, tap or key wakes the sound; a hover cannot. Not a press on the label, which decides itself.
-for (const type of ["pointerdown", "keydown", "touchend"]) {
-	addEventListener(type, (e) => {
-		if (e.target instanceof Element && e.target.closest("[data-sound]")) return;
-		if (isMuted()) return;
-		wake().then(() => (label(), ascending && dawn(true)));
-	}, { passive: true });
-}
-
-// ---------------------------------------------------------------- XVIII, the vision
-// The melody opens it: the page falls away, and there is light, the P standing in it, and the
-// pointer, which is the source of the light, throwing the P's shadow far across it. A click or a tap
-// anywhere, or Escape, brings the page back.
-
-const ascent = $("#ascent");
-const sky = $("canvas", ascent);
-const brush = sky.getContext("2d");
-let ascending = false;
-let opened = 0;
-const glow = { x: innerWidth * 0.78, y: innerHeight * 0.2 };
-
-function unlock() {
-	if (!tilesOf()[17]) {
-		const li = document.createElement("li");
-		li.className = "xviii";
-		li.innerHTML = "<b>XVIII</b><span>The Vision</span>";
-		frags.append(li);
-		frags.classList.add("eighteen");
-		number();
-	}
-	ascend();
-}
-
-// The panels fall, each with its own delay, tilt and drift.
-function fall() {
-	for (const p of $$("body > .panel")) {
-		const r = p.getBoundingClientRect();
-		const seen = r.bottom > 0 && r.top < innerHeight;
-		p.style.setProperty("--delay", `${seen ? rand(0, 0.35) : 0}s`);
-		p.style.setProperty("--fr", `${rand(-9, 9).toFixed(1)}deg`);
-		p.style.setProperty("--fx", `${rand(-80, 80).toFixed(0)}px`);
-	}
-	document.body.classList.remove("rising");
-	document.body.classList.add("fallen");
-}
-
-function ascend() {
-	if (ascending) return;
-	ascending = true;
-	opened = performance.now();
-	ascent.hidden = false;
-	ascent.classList.remove("lit");
-	document.documentElement.style.overflow = "hidden";
-	crash();
-	setTimeout(() => ascending && dawn(true), 700);
-	setTimeout(() => ascending && ascent.classList.add("lit"), 900);
-	if (reduce) document.body.classList.add("fallen");
-	else fall();
-	requestAnimationFrame(sky_);
-}
-
-function descend() {
-	if (!ascending) return;
-	ascending = false;
-	silence();
-	ascent.classList.remove("lit");
-	const t0 = performance.now();
-	const out = (now) => {
-		const k = clamp((now - t0) / 700);
-		ascent.style.opacity = String(1 - k);
-		if (k < 1) return requestAnimationFrame(out);
-		ascent.hidden = true;
-		ascent.style.opacity = "";
-		document.documentElement.style.overflow = "";
-	};
-	requestAnimationFrame(out);
-	// The page comes back, block by block.
-	$$("body > .panel").forEach((p) => p.style.setProperty("--delay", `${rand(0.1, 0.5).toFixed(2)}s`));
-	document.body.classList.add("rising");
-	document.body.classList.remove("fallen");
-	setTimeout(() => document.body.classList.remove("rising"), 1800);
-}
-
-addEventListener("keydown", (e) => e.key === "Escape" && descend());
-// A press that moves is the light being carried; one that does not is the way back.
-let downAt = null;
-ascent.addEventListener("pointerdown", (e) => (downAt = { x: e.clientX, y: e.clientY, t: performance.now() }));
-ascent.addEventListener("pointermove", (e) => {
-	glow.x = e.clientX;
-	glow.y = e.clientY;
-});
-ascent.addEventListener("pointerup", (e) => {
-	if (!downAt || performance.now() - opened < 1200) return;
-	const still = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8;
-	downAt = null;
-	if (still) descend();
-});
-
-// The drawing: black, then the light floods in; the P and the shadow its source throws.
-const P_BLOCKS = [[280, 560, 240, 240], [280, 280, 240, 240], [0, 280, 240, 240], [280, 0, 520, 240], [560, 240, 240, 280]];
-function sky_(now) {
-	if (ascent.hidden) return;
-	const dpr = Math.min(2, devicePixelRatio || 1);
-	const W = sky.clientWidth;
-	const H = sky.clientHeight;
-	if (sky.width !== Math.round(W * dpr) || sky.height !== Math.round(H * dpr)) {
-		sky.width = Math.round(W * dpr);
-		sky.height = Math.round(H * dpr);
-	}
-	brush.setTransform(dpr, 0, 0, dpr, 0, 0);
-	const t = now - opened;
-	const dark = reduce ? 1 : clamp(t / 600);
-	const light = reduce ? 1 : smooth(clamp((t - 700) / 1100));
-	brush.fillStyle = `rgba(18,18,18,${dark})`;
-	brush.clearRect(0, 0, W, H);
-	brush.fillRect(0, 0, W, H);
-	if (light > 0) {
-		brush.fillStyle = `rgba(242,242,240,${light})`;
-		brush.fillRect(0, 0, W, H);
-		shadows(W / 2, H * 0.46, Math.min(W, H) * 0.24, light);
-	}
-	requestAnimationFrame(sky_);
-}
-
-function shadows(cx, cy, size, k) {
-	const s = size / 800;
-	const ox = cx - size / 2;
-	const oy = cy - size / 2;
-	const { x: lx, y: ly } = glow;
-	brush.save();
-	brush.globalAlpha = k;
-	brush.fillStyle = "#c9c9c6";
+function drawFallback(ctx, w, h, dpr, rect, lx, ly, intensity) {
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	ctx.fillStyle = "#f4f4f2";
+	ctx.fillRect(0, 0, w, h);
+	ctx.save();
+	ctx.globalAlpha = 0.24 * intensity;
+	ctx.fillStyle = "#8a8a86";
+	const far = Math.hypot(w, h) * 2.5;
 	for (const [bx, by, bw, bh] of P_BLOCKS) {
-		const pts = [[ox + bx * s, oy + by * s], [ox + (bx + bw) * s, oy + by * s], [ox + (bx + bw) * s, oy + (by + bh) * s], [ox + bx * s, oy + (by + bh) * s]];
+		const x0 = rect.left + bx * rect.width;
+		const y0 = rect.top + by * rect.height;
+		const x1 = x0 + bw * rect.width;
+		const y1 = y0 + bh * rect.height;
+		const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 		for (let i = 0; i < 4; i++) {
 			const [ax, ay] = pts[i];
-			const [cx2, cy2] = pts[(i + 1) % 4];
-			const far = 4000;
+			const [cx, cy] = pts[(i + 1) % 4];
 			const fa = Math.hypot(ax - lx, ay - ly) || 1;
-			const fb = Math.hypot(cx2 - lx, cy2 - ly) || 1;
-			brush.beginPath();
-			brush.moveTo(ax, ay);
-			brush.lineTo(cx2, cy2);
-			brush.lineTo(cx2 + ((cx2 - lx) / fb) * far, cy2 + ((cy2 - ly) / fb) * far);
-			brush.lineTo(ax + ((ax - lx) / fa) * far, ay + ((ay - ly) / fa) * far);
-			brush.closePath();
-			brush.fill();
+			const fb = Math.hypot(cx - lx, cy - ly) || 1;
+			ctx.beginPath();
+			ctx.moveTo(ax, ay);
+			ctx.lineTo(cx, cy);
+			ctx.lineTo(cx + ((cx - lx) / fb) * far, cy + ((cy - ly) / fb) * far);
+			ctx.lineTo(ax + ((ax - lx) / fa) * far, ay + ((ay - ly) / fa) * far);
+			ctx.closePath();
+			ctx.fill();
 		}
 	}
-	brush.fillStyle = "#141414";
-	for (const [bx, by, bw, bh] of P_BLOCKS) brush.fillRect(ox + bx * s, oy + by * s, bw * s, bh * s);
-	brush.restore();
+	ctx.restore();
 }
 
-// ---------------------------------------------------------------- the grid, to the ink
-// A letter stands a little to the right of where its box begins, more the bigger it is. Big type
-// is pulled left by that much, so that its ink, not its box, stands on the column's line.
+// ---------------------------------------------------------------- state & animation loop
 
-const meter = document.createElement("canvas").getContext("2d");
-const stretchWord = (p) => (p <= 56 ? "ultra-condensed" : p <= 68 ? "extra-condensed" : p <= 81 ? "condensed" : p <= 93 ? "semi-condensed" : p <= 106 ? "normal" : p <= 118 ? "semi-expanded" : p <= 137 ? "expanded" : "extra-expanded");
-function inkAlign() {
-	for (const el of $$("[data-ink]")) {
-		const text = el.textContent.trim();
-		if (!text || !el.offsetParent) continue;
-		const cs = getComputedStyle(el);
-		meter.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-		if ("fontStretch" in meter) meter.fontStretch = stretchWord(parseFloat(cs.fontStretch) || 100);
-		const m = meter.measureText(text[0]);
-		el.style.marginLeft = `${m.actualBoundingBoxLeft.toFixed(2)}px`;
+const gpu = initWebGL();
+const ctx2d = gpu ? null : canvas.getContext("2d");
+
+let W = innerWidth;
+let H = innerHeight;
+let dpr = Math.min(2, devicePixelRatio || 1);
+let pRect = mark.getBoundingClientRect();
+
+// Autonomous light orbit until pointer takes over; gently resumes if pointer leaves window.
+let mode = "auto";
+let target = { x: W * 0.76, y: H * 0.22 };
+let light = { x: target.x, y: target.y };
+let startTime = performance.now();
+let lastTime = startTime;
+let orbitPhase = -0.68; // Starts upper-right, sweeping gracefully around the P
+
+function resize() {
+	W = innerWidth;
+	H = innerHeight;
+	dpr = Math.min(2, devicePixelRatio || 1);
+	const cw = Math.round(W * dpr);
+	const ch = Math.round(H * dpr);
+	if (canvas.width !== cw || canvas.height !== ch) {
+		canvas.width = cw;
+		canvas.height = ch;
 	}
+	if (gpu) gpu.gl.viewport(0, 0, cw, ch);
+	pRect = mark.getBoundingClientRect();
 }
 
-// The works' names: each slides sideways across its band as the band passes through the window,
-// pine to the right and pinecone to the left; coming in and going out, the edges of its half cut it.
-const works = $$(".work").map((el) => ({ el, wm: $(".wm", el), svg: $(".wm svg", el), dir: +el.dataset.dir, top: 0, h: 0, over: 0, swing: 0 }));
-function measureWorks() {
-	for (const w of works) {
-		const box = w.el.getBoundingClientRect();
-		const drawn = w.svg.getBoundingClientRect();
-		w.top = box.top + scrollY;
-		w.h = box.height;
-		const room = w.wm.getBoundingClientRect().width;
-		// How far it runs past the band, if it does, and how far it swings around its place.
-		w.over = Math.max(0, drawn.width - room);
-		w.swing = box.width * 0.3;
-		// A hairline whatever the scale: 1.2 pixels, in the units of the drawing.
-		w.wm.style.setProperty("--sw", ((1.2 * 800) / drawn.height).toFixed(2));
-	}
-}
-function driftWorks(vh) {
-	for (const w of works) {
-		const top = w.top - sy;
-		if (top > vh || top + w.h < 0) continue;
-		// t is ½ when the band stands in the middle of the window: there the name stands whole on the
-		// column line (or, longer than the band, is carried from its first letter to its last).
-		const t = clamp((vh - top) / (vh + w.h));
-		const x = w.dir * (t - 0.5) * w.swing - w.over * clamp((t - 0.25) / 0.5);
-		w.wm.style.setProperty("--x", `${x.toFixed(1)}px`);
-	}
-}
-
-// The tear. Five copies of a name, solid and outline mixed, each shown as a slice of random height
-// thrown sideways; now and then one leaps far or is stretched. Bars cross the band and invert what
-// they cover, and the name itself jolts or drops out for a frame. Every frame is drawn at random, so
-// it never repeats as a loop would. A burst comes when a fragment sounds, and only then.
-const rand = (a, b) => a + Math.random() * (b - a);
-const pick = (p) => Math.random() < p;
-function glitcher(w) {
-	const base = w.svg;
-	const layers = Array.from({ length: 5 }, (_, k) => {
-		const copy = base.cloneNode(true);
-		copy.removeAttribute("role");
-		copy.removeAttribute("aria-label");
-		copy.setAttribute("aria-hidden", "true");
-		copy.classList.add("echo", (k % 2 === 0) === w.el.classList.contains("hollow") ? "solid" : "line");
-		w.wm.append(copy);
-		return copy;
+resize();
+addEventListener("resize", resize);
+if (document.fonts && document.fonts.ready) {
+	document.fonts.ready.then(() => {
+		pRect = mark.getBoundingClientRect();
 	});
-	const bars = Array.from({ length: 4 }, () => {
-		const bar = document.createElement("i");
-		bar.className = "bar";
-		w.wm.append(bar);
-		return bar;
-	});
-	let timer = 0;
-
-	function shake(force) {
-		const width = base.getBoundingClientRect().width;
-		for (const layer of layers) {
-			if (!pick(0.3 + 0.5 * force)) {
-				layer.style.opacity = "0";
-				continue;
-			}
-			const top = rand(-5, 95);
-			const h = rand(1.5, 6 + 34 * force);
-			let dx = (Math.random() - 0.5) * width * 0.12 * force;
-			if (pick(0.18)) dx += (Math.random() - 0.5) * width * 0.6 * force;
-			layer.style.clipPath = `inset(${top.toFixed(1)}% 0 ${Math.max(0, 100 - top - h).toFixed(1)}% 0)`;
-			layer.style.translate = `${dx.toFixed(1)}px ${pick(0.15) ? rand(-6, 6).toFixed(1) : 0}px`;
-			layer.style.scale = pick(0.22) ? `${rand(1.05, 1.6).toFixed(2)} 1` : "";
-			layer.style.opacity = "1";
-		}
-		for (const bar of bars) {
-			if (!pick(0.25 + 0.45 * force)) {
-				bar.style.opacity = "0";
-				continue;
-			}
-			const left = rand(-20, 80);
-			bar.style.top = `${rand(0, 100).toFixed(1)}%`;
-			bar.style.left = `${left.toFixed(1)}%`;
-			bar.style.width = `${rand(10, 120).toFixed(1)}%`;
-			bar.style.height = `${pick(0.3) ? rand(6, 22).toFixed(0) : rand(1, 3).toFixed(0)}px`;
-			bar.style.opacity = "1";
-		}
-		base.style.translate = pick(0.45) ? `${((Math.random() - 0.5) * width * 0.04 * force).toFixed(1)}px 0` : "";
-		base.style.opacity = pick(0.1 * force) ? "0" : "";
-		base.style.clipPath = pick(0.12 * force) ? `inset(0 0 ${rand(20, 70).toFixed(0)}% 0)` : "";
-	}
-	function calm() {
-		for (const layer of layers) layer.style.opacity = "0";
-		for (const bar of bars) bar.style.opacity = "0";
-		base.style.translate = base.style.opacity = base.style.clipPath = "";
-	}
-	function burst(length, force) {
-		clearTimeout(timer);
-		const end = performance.now() + length;
-		const step = () => {
-			if (performance.now() > end) {
-				calm();
-				return;
-			}
-			shake(force);
-			timer = setTimeout(step, rand(24, 80));
-		};
-		step();
-	}
-	// It tears only when a fragment sounds (strike).
-	w.burst = burst;
 }
-if (!reduce) works.forEach(glitcher);
 
-// ---------------------------------------------------------------- the loop
+function setPointer(e) {
+	mode = "pointer";
+	target.x = e.clientX;
+	target.y = e.clientY;
+}
 
-const pointer = { x: innerWidth / 2, y: innerHeight / 2, nx: 0, ny: 0, sx: 0, sy: 0, fine: false, at: -1e9 };
-addEventListener("pointermove", (e) => {
-	pointer.x = e.clientX;
-	pointer.y = e.clientY;
-	pointer.fine = e.pointerType === "mouse" || e.pointerType === "pen";
-	pointer.at = performance.now();
-}, { passive: true });
+addEventListener("pointermove", setPointer, { passive: true });
+addEventListener("pointerdown", setPointer, { passive: true });
+document.addEventListener("pointerleave", () => {
+	if (!reduce) mode = "auto";
+});
 
-let sy = scrollY;
-let lx = 0;
-let ly = 0;
-let last = performance.now();
-let flicker = 0;
-let fast = 0;
-const pad = (n) => String(Math.max(0, Math.round(n))).padStart(4, "0");
+function smoothstep(t) {
+	const c = Math.max(0, Math.min(1, t));
+	return c * c * (3 - 2 * c);
+}
 
 function frame(now) {
-	const dt = Math.min(0.05, (now - last) / 1000);
-	last = now;
-	const k = 1 - Math.exp(-dt * 7);
-	sy += (scrollY - sy) * k;
-	if (Math.abs(scrollY - sy) < 0.1) sy = scrollY;
-	const vh = innerHeight;
+	const dt = Math.min(0.05, (now - lastTime) / 1000);
+	lastTime = now;
 
-	// The name.
-	const c = collapse + (collapseTo - collapse) * (1 - Math.exp(-dt * 4.5));
-	if (Math.abs(c - collapse) > 1e-4) {
-		collapse = c;
-		drawName();
+	if (mode === "auto") {
+		if (!reduce) orbitPhase += dt * 0.24;
+		const rx = Math.min(W * 0.34, Math.max(pRect.width * 1.45, 220));
+		const ry = Math.min(H * 0.32, Math.max(pRect.height * 1.35, 190));
+		target.x = W * 0.5 + Math.cos(orbitPhase) * rx;
+		target.y = H * 0.5 + Math.sin(orbitPhase) * ry;
 	}
 
-	// The P, the rings, the light.
-	const heroH = hero.offsetHeight;
-	const hp = ease(clamp(sy / (heroH * 0.85)));
-	pointer.nx += ((pointer.x / innerWidth) * 2 - 1 - pointer.nx) * k;
-	pointer.ny += ((pointer.y / vh) * 2 - 1 - pointer.ny) * k;
-	const S = mark.offsetWidth;
-	for (const p of PIECES) {
-		const x = p.dx * S * hp + pointer.nx * p.depth;
-		const y = p.dy * S * hp + pointer.ny * p.depth;
-		p.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(p.rot * hp).toFixed(2)}deg)`;
-	}
-	ghost.style.setProperty("--ghost", (clamp(hp * 4) * 0.9).toFixed(3));
-	rings.style.transform = `rotate(${(sy * 0.05).toFixed(2)}deg) scale(${(1 + hp * 0.12).toFixed(3)})`;
-	name.style.transform = `translate3d(${(-hp * hero.clientWidth * 0.1).toFixed(1)}px, 0, 0)`;
-	const total = document.documentElement.scrollHeight - vh;
-	fill.style.setProperty("--v", Math.max(0.04, total > 0 ? sy / total : 0).toFixed(4));
+	const follow = reduce ? 1 : 1 - Math.exp(-dt * (mode === "pointer" ? 11.0 : 3.5));
+	light.x += (target.x - light.x) * follow;
+	light.y += (target.y - light.y) * follow;
 
-	driftWorks(vh);
+	const intensity = reduce ? 1 : smoothstep((now - startTime) / 1100);
 
-	// The vision.
-	const vr = vision.getBoundingClientRect();
-	const top = vr.top + scrollY;
-	const left = vr.left + scrollX;
-	if (vr.bottom > 0 && vr.top < vh) {
-		big.style.setProperty("--dy", `${((vr.top - vh / 2) * -0.16).toFixed(1)}px`);
-		if (!reduce) see(now, dt, vh, vr, top, left);
-	} else {
-		lens.classList.remove("on");
-		scan.classList.remove("on");
+	if (gpu) {
+		const { gl } = gpu;
+		gl.uniform2f(gpu.uRes, canvas.width, canvas.height);
+		gl.uniform1f(gpu.uDpr, dpr);
+		gl.uniform4f(gpu.uPRect, pRect.left, pRect.top, pRect.width, 0);
+		gl.uniform2f(gpu.uLight, light.x, light.y);
+		gl.uniform1f(gpu.uIntensity, intensity);
+		gl.drawArrays(gl.TRIANGLES, 0, 3);
+	} else if (ctx2d) {
+		drawFallback(ctx2d, W, H, dpr, pRect, light.x, light.y, intensity);
 	}
 
 	requestAnimationFrame(frame);
 }
 
-function see(now, dt, vh, vr, top, left) {
-	const over = pointer.fine && now - pointer.at < 3000 && pointer.y > vr.top && pointer.y < vr.bottom;
-	const R = innerWidth < 640 ? 90 : 130;
-	lens.style.setProperty("--R", `${R}px`);
-	const tx = pointer.x + scrollX;
-	const ty = pointer.y + scrollY;
-	if (!lens.classList.contains("on")) {
-		lx = tx;
-		ly = ty;
-	}
-	lx += (tx - lx) * (1 - Math.exp(-dt * 14));
-	ly += (ty - ly) * (1 - Math.exp(-dt * 14));
-	lens.classList.toggle("on", over);
-	lens.style.transform = `translate3d(${(lx - left).toFixed(1)}px, ${(ly - top).toFixed(1)}px, 0)`;
-	lensLabel.textContent = `Visio · X ${pad(lx - left)} · Y ${pad(ly - top)}`;
-
-	// The line: the middle of the window, where the text passes.
-	const band = scrollY + vh * 0.5;
-	const half = vh * 0.06;
-	const inPanel = band > top + 40 && band < top + vr.height - 40;
-	scan.classList.toggle("on", inPanel);
-	scan.style.transform = `translate3d(0, ${(band - top).toFixed(1)}px, 0)`;
-	scanPct.textContent = `${pad(((band - top) / vr.height) * 1000)} / 1000`;
-
-	// A word that is being decoded runs through new signs every few hundredths of a second; one that
-	// stays veiled only now and then.
-	fast -= dt;
-	flicker -= dt;
-	const tick = fast <= 0;
-	const shuffle = flicker <= 0;
-	if (tick) fast = 0.045;
-	if (shuffle) flicker = 0.14;
-	for (const w of words) {
-		const onScreen = w.y > scrollY - 40 && w.y < scrollY + vh + 40;
-		if (w.key && w.y < scrollY + vh * 0.55) w.floor = 1;
-		const near = (over && Math.hypot(w.x - lx, w.y - ly) < R * 0.92) || (inPanel && Math.abs(w.y - band) < half);
-		if (near) w.seen = now;
-		const target = near || now - w.seen < 1400 ? 1 : w.floor;
-		const moving = target !== w.a;
-		w.a = target > w.a ? Math.min(target, w.a + dt * 2.4) : Math.max(target, w.a - dt * 0.55);
-		const n = w.letters.length;
-		const k = w.a >= 0.999 ? n : Math.floor(w.a * n);
-		if (k === n) {
-			if (w.shown !== n) {
-				w.el.classList.remove("v");
-				w.shown = n;
-			}
-			continue;
-		}
-		if (w.shown === n || w.shown === -1) w.el.classList.add("v");
-		if (k !== w.shown) {
-			w.u.textContent = w.letters.slice(0, k).join("");
-			w.q.textContent = signs(n - k);
-			w.shown = k;
-		} else if (onScreen && ((moving && tick) || (shuffle && Math.random() < 0.25))) {
-			w.q.textContent = signs(n - k);
-		}
-	}
-}
-
-// ---------------------------------------------------------------- start
-
-function layout() {
-	inkAlign();
-	measureWorks();
-	fitName();
-	fitBig();
-	if (!reduce) measureWords();
-}
-
-document.fonts.ready.then(() => {
-	layout();
-	new ResizeObserver(() => layout()).observe(document.body);
-	if (!reduce) {
-		setTimeout(() => !holding && (collapseTo = 1), 1400);
-		requestAnimationFrame((t) => ((last = t), frame(t)));
-	}
-});
+requestAnimationFrame(frame);

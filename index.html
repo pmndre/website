@@ -4,154 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PMNDRE — Poimandre</title>
-<meta name="description" content="Poimandre. An open source developer collective.">
-<meta name="theme-color" content="#c4c4c1">
+<meta name="description" content="Poimandre. Open source developer collective.">
+<meta name="theme-color" content="#f4f4f2">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=10">
-<script type="module" src="/main.js?v=10"></script>
+<link rel="stylesheet" href="/style.css?v=12">
+<script type="module" src="/main.js?v=12"></script>
 </head>
 <body>
+<canvas id="light" aria-hidden="true"></canvas>
 
-<!-- ============================================================ I. the name -->
-<section class="panel t-black hero" id="hero">
+<nav class="corner tl mono" aria-label="Projects">
+	<a href="https://pine.pmnd.re">pine</a>
+	<span class="sep" aria-hidden="true">|</span>
+	<a href="https://github.com/pmndre/pinecone">pinecone</a>
+</nav>
 
-	<h1 class="giant" aria-label="PMNDRE" data-name><span class="name"><b>P</b><b class="x">O</b><b class="x">I</b><b>M</b><b class="x">A</b><b>N</b><b>D</b><b>R</b><b>E</b></span></h1>
-
-	<div class="bar" aria-hidden="true">
-		<svg class="ico" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6"/></svg>
-		<span class="hatch"><span class="fill"></span></span>
-		<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" class="dot"/></svg>
+<main class="stage">
+	<div class="mark" id="mark" role="img" aria-label="PMNDRE">
+		<i class="piece d" aria-hidden="true"></i>
+		<i class="piece b" aria-hidden="true"><em>II</em></i>
+		<i class="piece c" aria-hidden="true"></i>
+		<i class="piece a" aria-hidden="true"><em>+</em></i>
 	</div>
+</main>
 
-	<div class="stage">
-		<div class="well">
-			<div class="mark" aria-hidden="true">
-				<svg class="rings" viewBox="-500 -500 1000 1000">
-					<defs><path id="orbit" d="M0 -455a455 455 0 1 1 0 910a455 455 0 1 1 0 -910"/></defs>
-					<g class="spin">
-						<circle r="455"/>
-						<circle r="482" class="ticks"/>
-						<text><textPath href="#orbit">POIMANDRE · OR THE VISION · PMNDRE · OPEN SOURCE DEVELOPER COLLECTIVE · LIB. II · XVII · POIMANDRE · OR THE VISION ·</textPath></text>
-					</g>
-					<g class="spin back">
-						<circle r="400" class="dash"/>
-						<path d="M-500 0H500M0 -500V500"/>
-					</g>
-				</svg>
-				<svg class="ghost" viewBox="0 0 800 800"><path d="M280 560h240v240H280zM280 280h240v240H280zM0 280h240v240H0zM560 0H280v240h280v280h240V0z"/></svg>
-				<i class="piece d"></i>
-				<i class="piece b"><em>II</em></i>
-				<i class="piece c"></i>
-				<i class="piece a"><em>+</em></i>
-			</div>
-		</div>
+<p class="corner bl mono">Open source dev collective</p>
 
-		<div class="intro">
-			<p class="mono dim">PMNDRE · Lib. II</p>
-			<h2 data-ink aria-label="Poimandre"><span aria-hidden="true">/poi̯ˈman.dre/</span></h2>
-			<p class="sub">Open source developer collective</p>
-			<ul class="rows">
-				<li><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><path d="M8 12h8M12 8v8"/></svg><span><em>Open source projects</em><b>2</b></span><i>01</i></li>
-				<li><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><circle cx="12" cy="12" r="3"/></svg><span><em>Founded</em><b><s>Dec 11 2018</s> Nov 16 2026</b></span><i>02</i></li>
-			</ul>
-		</div>
-	</div>
-
-	<footer class="foot">
-		<div class="rule" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6"/></svg></div>
-		<div class="row mono">
-			<span class="brand"><svg viewBox="0 0 800 800" aria-hidden="true"><use href="#p"/></svg>PMND.RE</span>
-			<span class="mid">Open source developer collective</span>
-			<a class="r" href="#vision">The Vision ↓</a>
-		</div>
-	</footer>
-</section>
-
-<!-- ============================================================ II. the vision -->
-<section class="panel t-paper vision" id="vision">
-	<div class="big" aria-hidden="true"><span>VISION</span></div>
-
-	<header class="row mono">
-		<span>Lib. II</span>
-		<span class="mid">The Divine Pymander</span>
-	</header>
-
-	<h2 class="title"><span data-ink>Poimandre,</span> <span class="or" data-ink>or The Vision</span></h2>
-
-	<div class="body">
-		<div class="veil" data-veil>
-			<p><em>The Divine Pymander</em> is one of the earliest of the Hermetic writings now extant. While probably not in its original form, having been remodeled and incorrectly translated since, this work undoubtedly contains many of the original concepts of the Hermetic cultus. The Divine Pymander consists of <em>seventeen fragmentary writings</em> gathered together and put forth as one work.</p>
-			<p>The second book of The Divine Pymander, called <em>Poimandre, or The Vision,</em> is believed to describe the method by which the divine wisdom was first revealed. It was after <em>Hermes Mercurius Trismegistus</em> had received this revelation that he began his ministry, teaching to all who would listen <em>the secrets of the invisible</em> as they had been unfolded to him.</p>
-		</div>
-		<aside class="note mono dim">
-			<p class="fine">Point at the text.<br>What is near the eye is seen.</p>
-			<p class="coarse">What passes the line is seen.</p>
-		</aside>
-	</div>
-
-	<p class="cite mono">Manly Palmer Hall — The Secret Teachings of All Ages</p>
-
-	<div class="lens" aria-hidden="true"><i></i><span class="mono"></span></div>
-	<div class="scan" aria-hidden="true"><span class="mono">Visio</span><span class="mono pct"></span></div>
-
-	<div class="row mono frags-head"><span>XVII · Fragments</span><button class="mid snd mono" type="button" data-sound>♪ Press the fragments, or hold and pass over them</button></div>
-	<ol class="frags" aria-hidden="true">
-		<li>I</li><li class="on"><b>II</b><span>Poimandre</span></li><li>III</li><li>IV</li><li>V</li><li>VI</li><li>VII</li><li>VIII</li><li>IX</li><li>X</li><li>XI</li><li>XII</li><li>XIII</li><li>XIV</li><li>XV</li><li>XVI</li><li>XVII</li>
-	</ol>
-</section>
-
-<!-- ============================================================ works -->
-<section class="panel t-black works" id="works">
-	<header class="row mono">
-		<span>Works</span>
-		<span class="mid">Open source</span>
-		<span class="r">02</span>
-	</header>
-	<a class="work" href="https://pine.pmnd.re" data-dir="1">
-		<span class="wm" aria-hidden="true"><svg viewBox="0 0 3480 800"><use href="#pine"/></svg></span>
-		<span class="meta">
-			<span class="mono n">01</span>
-			<span class="mono go">pine.pmnd.re ↗</span>
-			<span class="txt"><b data-ink>pine</b><span>A reactive event harness for LLMs</span></span>
-		</span>
-	</a>
-	<a class="work hollow" href="https://github.com/pmndre/pinecone" data-dir="-1">
-		<span class="wm" aria-hidden="true"><svg viewBox="0 0 7800 800"><use href="#pinecone"/></svg></span>
-		<span class="meta">
-			<span class="mono n">02</span>
-			<span class="mono go">github.com/pmndre/pinecone ↗</span>
-			<span class="txt"><b data-ink>pinecone</b><span>Run more local AI than fits into your Mac's memory at once</span></span>
-		</span>
-	</a>
-</section>
-
-<!-- ============================================================ the end -->
-<footer class="panel t-dark end">
-	<div class="ends">
-		<div class="who">
-			<p class="wordmark" data-ink>PMNDRE</p>
-			<p class="dim">Open source developer collective</p>
-		</div>
-		<ul class="links mono">
-			<li><a href="https://github.com/pmndre">github.com/pmndre ↗</a></li>
-			<li><a href="https://pine.pmnd.re">pine.pmnd.re ↗</a></li>
-		</ul>
-	</div>
-	<div class="ticker mono" aria-hidden="true"><div><span>Poimandre · or The Vision · PMNDRE · the secrets of the invisible · VIII IX X IX VIII VII VIII · </span><span>Poimandre · or The Vision · PMNDRE · the secrets of the invisible · VIII IX X IX VIII VII VIII · </span></div></div>
-</footer>
-
-<!-- ============================================================ XVIII, the vision: opened by the melody -->
-<div class="ascent" id="ascent" hidden role="dialog" aria-modal="true" aria-label="I have seen the light. Click or press Escape to return.">
-	<canvas aria-hidden="true"></canvas>
-	<p class="print mono">I have seen the light</p>
-</div>
-
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-	<symbol id="p" viewBox="0 0 800 800"><path fill="currentColor" d="M280 560h240v240H280zM280 280h240v240H280zM0 280h240v240H0zM560 0H280v240h280v280h240V0z"/></symbol>
-	<symbol id="pine" viewBox="0 0 3480 800"><path fill="currentColor" fill-rule="evenodd" d="M280 560L520 560L520 800L280 800ZM1080 0L1320 0L1320 240L1080 240ZM800 0L800 520L560 520L560 240L280 240L280 0ZM2920 520L2680 520L2680 0L3200 0L3200 240L2920 240ZM1840 240L1600 240L1600 0L1840 0ZM1840 520L1600 520L1600 280L1840 280ZM2160 520L2160 240L1880 240L1880 0L2400 0L2400 520ZM3200 520L2960 520L2960 280L3200 280ZM3200 800L2960 800L2960 560L3200 560ZM280 520L280 280L520 280L520 520ZM1080 280L1320 280L1320 520L1080 520ZM0 280L240 280L240 520L0 520ZM1600 800L1600 560L1840 560L1840 800ZM2920 800L2680 800L2680 560L2920 560ZM3480 800L3240 800L3240 560L3480 560ZM3240 240L3240 0L3480 0L3480 240ZM2160 800L2160 560L2400 560L2400 800ZM1320 800L1080 800L1080 560L1320 560Z"/></symbol>
-	<symbol id="pinecone" viewBox="0 0 7800 800"><path fill="currentColor" fill-rule="evenodd" d="M5080 0L5080 240L4840 240L4840 0ZM3760 520L3760 0L4280 0L4280 240L4000 240L4000 520ZM520 560L520 800L280 800L280 560ZM6720 520L6480 520L6480 240L6200 240L6200 0L6720 0ZM5640 560L5640 800L5400 800L5400 560ZM1840 520L1600 520L1600 280L1840 280ZM7280 560L7520 560L7520 800L7280 800ZM4840 280L5080 280L5080 520L4840 520ZM4560 240L4320 240L4320 0L4560 0ZM3200 520L2960 520L2960 280L3200 280ZM5360 800L5120 800L5120 560L5360 560ZM6720 560L6720 800L6480 800L6480 560ZM1600 800L1600 560L1840 560L1840 800ZM2920 240L2920 520L2680 520L2680 0L3200 0L3200 240ZM5920 0L6160 0L6160 240L5920 240ZM4560 800L4320 800L4320 560L4560 560ZM2680 800L2680 560L2920 560L2920 800ZM1880 240L1880 0L2400 0L2400 520L2160 520L2160 240ZM7240 240L7240 520L7000 520L7000 0L7520 0L7520 240ZM5120 0L5640 0L5640 520L5400 520L5400 240L5120 240ZM1840 240L1600 240L1600 0L1840 0ZM5920 800L5920 560L6160 560L6160 800ZM3240 240L3240 0L3480 0L3480 240ZM4040 560L4280 560L4280 800L4040 800ZM280 280L520 280L520 520L280 520ZM3760 560L4000 560L4000 800L3760 800ZM3480 800L3240 800L3240 560L3480 560ZM4840 800L4840 560L5080 560L5080 800ZM1080 520L1080 280L1320 280L1320 520ZM7560 0L7800 0L7800 240L7560 240ZM2960 800L2960 560L3200 560L3200 800ZM7520 280L7520 520L7280 520L7280 280ZM7240 560L7240 800L7000 800L7000 560ZM240 280L240 520L0 520L0 280ZM6160 520L5920 520L5920 280L6160 280ZM1320 560L1320 800L1080 800L1080 560ZM2160 800L2160 560L2400 560L2400 800ZM1320 240L1080 240L1080 0L1320 0ZM800 520L560 520L560 240L280 240L280 0L800 0ZM7800 800L7560 800L7560 560L7800 560Z"/></symbol>
-</svg>
+<p class="corner br mono dates" aria-label="Founded Dec 11 2018, Nov 16 2026">
+	<s>Dec 11 2018</s>
+	<span>Nov 16 2026</span>
+</p>
 </body>
 </html>
