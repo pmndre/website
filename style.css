@@ -78,66 +78,48 @@ em { font-style: normal; }
 
 .mark {
 	position: relative;
-	width: clamp(168px, 28vmin, 280px);
-	height: clamp(168px, 28vmin, 280px);
+	width: clamp(136px, 21vmin, 220px);
+	height: clamp(136px, 21vmin, 220px);
 	user-select: none;
 }
 
-.piece { position: absolute; display: block; }
-.piece em { position: absolute; font: 500 10px/1 var(--mono); letter-spacing: 0.08em; }
+.piece {
+	position: absolute;
+	display: block;
+	background: #fff;
+}
 
-/* Solid top-right L facet */
+/* Top-right L block */
 .piece.d {
 	left: 35%;
 	top: 0;
 	width: 65%;
 	height: 65%;
-	background: var(--ink);
 	clip-path: polygon(0 0, 100% 0, 100% 100%, 53.846% 100%, 53.846% 46.154%, 0 46.154%);
 }
 
-/* Center diagonal hatch facet with II */
+/* Center block */
 .piece.b {
 	left: 35%;
 	top: 35%;
 	width: 30%;
 	height: 30%;
-	background: repeating-linear-gradient(-45deg, var(--ink) 0 1.5px, transparent 1.5px 8.5px), var(--paper);
-	box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.piece.b em {
-	right: 6px;
-	bottom: 6px;
-	background: var(--paper);
-	color: var(--ink);
-	padding: 2px 4px;
 }
 
-/* Left halftone dot facet */
+/* Left block */
 .piece.c {
 	left: 0;
 	top: 35%;
 	width: 30%;
 	height: 30%;
-	background: radial-gradient(rgb(20 20 20 / 0.48) 1.2px, transparent 1.6px) 0 0 / 10px 10px, var(--mid);
 }
 
-/* Bottom framed block with + */
+/* Bottom block */
 .piece.a {
 	left: 35%;
 	top: 70%;
 	width: 30%;
 	height: 30%;
-	background: var(--paper);
-	box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.piece.a em {
-	inset: 0;
-	display: grid;
-	place-items: center;
-	font-size: 20px;
-	font-weight: 300;
-	color: var(--ink);
 }
 
 /* ---------------------------------------------------------------- corners */
@@ -181,6 +163,4 @@ em { font-style: normal; }
 
 @media (max-width: 520px) {
 	.mono { font-size: 10px; }
-	.piece.b em { right: 4px; bottom: 4px; font-size: 9px; padding: 2px 3px; }
-	.piece.a em { font-size: 16px; }
 }

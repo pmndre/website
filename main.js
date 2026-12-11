@@ -86,7 +86,7 @@ void main() {
 
 	// Area-light integration across a physical circular disk light of radius R_LIGHT.
 	const int SAMPLES = 40;
-	const float R_LIGHT = 0.115;
+	const float R_LIGHT = 0.145;
 	float jitter = (ign(gl_FragCoord.xy) - 0.5) * 0.75;
 
 	float visSum = 0.0;
@@ -122,8 +122,8 @@ void main() {
 	float irradiance = pow(att, 0.52);
 
 	// Subtle radiant bloom around the light source itself.
-	float halo = exp(-sqrt(d2) / (pSize * 1.35)) * 0.065;
-	float core = exp(-sqrt(d2) / (pSize * 0.28)) * 0.045;
+	float halo = exp(-sqrt(d2) / (pSize * 1.35)) * 0.048;
+	float core = exp(-sqrt(d2) / (pSize * 0.28)) * 0.032;
 
 	// Micro contact ambient occlusion where every block meets the paper.
 	float sdD = min(
@@ -134,16 +134,16 @@ void main() {
 	float sdB = sdBox(ro, vec2(0.35, 0.35), vec2(0.65, 0.65));
 	float sdA = sdBox(ro, vec2(0.35, 0.70), vec2(0.65, 1.00));
 	float sdAll = min(min(sdD, sdC), min(sdB, sdA)) * pSize;
-	float contactAO = mix(0.945, 1.0, smoothstep(0.0, 12.0, max(sdAll, 0.0)));
+	float contactAO = mix(0.962, 1.0, smoothstep(0.0, 10.0, max(sdAll, 0.0)));
 
 	// Compose museum-grade off-white daylight & soft architectural shadows.
 	vec3 paperBase   = vec3(0.953, 0.953, 0.945); // #f3f3f1 off-white
-	vec3 shadowNear  = vec3(0.812, 0.814, 0.812); // crisp neutral-cool stone umbra
-	vec3 shadowFar   = vec3(0.888, 0.889, 0.885); // ambient-filled distant shadow
+	vec3 shadowNear  = vec3(0.882, 0.883, 0.880); // delicate neutral-cool umbra
+	vec3 shadowFar   = vec3(0.924, 0.924, 0.920); // ambient-filled distant shadow
 	vec3 shadowCol   = mix(shadowNear, shadowFar, farBounce);
 
 	// Direct light slightly warms & lifts the lit surface; shadow deepens near light where contrast peaks.
-	float shadowStrength = mix(0.68, 1.0, smoothstep(0.04, 0.65, irradiance));
+	float shadowStrength = mix(0.55, 0.86, smoothstep(0.04, 0.65, irradiance));
 	float effectiveVis = mix(1.0, vis, shadowStrength * u_intensity);
 
 	vec3 litSurface = paperBase + vec3(0.038, 0.037, 0.033) * irradiance * u_intensity;
@@ -234,7 +234,7 @@ function drawFallback(ctx, w, h, dpr, rect, lx, ly, intensity) {
 	ctx.fillStyle = "#f4f4f2";
 	ctx.fillRect(0, 0, w, h);
 	ctx.save();
-	ctx.globalAlpha = 0.24 * intensity;
+	ctx.globalAlpha = 0.11 * intensity;
 	ctx.fillStyle = "#8a8a86";
 	const far = Math.hypot(w, h) * 2.5;
 	for (const [bx, by, bw, bh] of P_BLOCKS) {
